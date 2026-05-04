@@ -7,31 +7,52 @@ import subprocess
 import threading
 import re
 
+try:
+    import config
+except ImportError:
+    config = None
+
+
+def get_config(name, default):
+    return getattr(config, name, default)
+
+
+def normalize_chat_ids(chat_ids):
+    if chat_ids is None:
+        return []
+    if isinstance(chat_ids, (str, int)):
+        chat_ids = [chat_ids]
+    return [str(chat_id).strip() for chat_id in chat_ids if str(chat_id).strip()]
+
+
 # --- CONFIGURATION ---
-TELEGRAM_BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
-TELEGRAM_CHAT_ID = "YOUR_CHAT_ID_HERE"
-DISCORD_WEBHOOK_URL = ""  # Paste your Discord Webhook URL here (Leave empty if not using)
-WATCHDOG_SERVER_IP = ""   # IP and port of your external Heartbeat server (e.g., "http://IP:PORT")
-NODE_RPC_URL = "http://localhost:8080"
-VALIDATOR_MONIKER = "YOUR_VAL_MONIKER_NAME"
+TELEGRAM_BOT_TOKEN = get_config("TELEGRAM_BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
+TELEGRAM_CHAT_ID = get_config("TELEGRAM_CHAT_ID", "YOUR_CHAT_ID_HERE")
+TELEGRAM_ALLOWED_CHAT_IDS = normalize_chat_ids(
+    get_config("TELEGRAM_ALLOWED_CHAT_IDS", TELEGRAM_CHAT_ID)
+)
+DISCORD_WEBHOOK_URL = get_config("DISCORD_WEBHOOK_URL", "")  # Paste your Discord Webhook URL here (Leave empty if not using)
+WATCHDOG_SERVER_IP = str(get_config("WATCHDOG_SERVER_IP", "")).rstrip("/")   # External Heartbeat server (e.g., "http://IP:PORT")
+NODE_RPC_URL = get_config("NODE_RPC_URL", "http://localhost:8080")
+VALIDATOR_MONIKER = get_config("VALIDATOR_MONIKER", "YOUR_VAL_MONIKER_NAME")
 
 # --- API TRACKING ---
-VALIDATOR_ADDRESS = "YOUR_SECP_ADDRESS"
-HUGINN_BASE_URL = "https://validator-api-testnet.huginn.tech/monad-api"
+VALIDATOR_ADDRESS = get_config("VALIDATOR_ADDRESS", "YOUR_SECP_ADDRESS")
+HUGINN_BASE_URL = get_config("HUGINN_BASE_URL", "https://validator-api-testnet.huginn.tech/monad-api")
 
 # --- ALERT THRESHOLDS ---
-ALERT_CPU_THRESHOLD = 80  # Alert if CPU > 80%
-ALERT_DISK_THRESHOLD = 90 # Alert if Disk > 90%
-ALERT_RAM_THRESHOLD = 80  # Alert if RAM > 80%
-ALERT_TIMEOUT_THRESHOLD = 5 # Alert after 5 consecutive missed blocks
-ALERT_TPS_THRESHOLD = 4500
-ALERT_GAS_SEC_THRESHOLD = 300_000_000  # Alert if network burns > 300M Gas/sec
-ALERT_BASE_FEE_THRESHOLD = 150  # Alert if base fee spikes above 150 Gwei
-STAKE_THRESHOLD = 11_000_000  # Minimum stake for Active status
+ALERT_CPU_THRESHOLD = get_config("ALERT_CPU_THRESHOLD", 80)  # Alert if CPU > 80%
+ALERT_DISK_THRESHOLD = get_config("ALERT_DISK_THRESHOLD", 90) # Alert if Disk > 90%
+ALERT_RAM_THRESHOLD = get_config("ALERT_RAM_THRESHOLD", 80)  # Alert if RAM > 80%
+ALERT_TIMEOUT_THRESHOLD = get_config("ALERT_TIMEOUT_THRESHOLD", 5) # Alert after 5 consecutive missed blocks
+ALERT_TPS_THRESHOLD = get_config("ALERT_TPS_THRESHOLD", 4500)
+ALERT_GAS_SEC_THRESHOLD = get_config("ALERT_GAS_SEC_THRESHOLD", 300_000_000)  # Alert if network burns > 300M Gas/sec
+ALERT_BASE_FEE_THRESHOLD = get_config("ALERT_BASE_FEE_THRESHOLD", 150)  # Alert if base fee spikes above 150 Gwei
+STAKE_THRESHOLD = get_config("STAKE_THRESHOLD", 11_000_000)  # Minimum stake for Active status
 # ------------------------
 
-CHECK_INTERVAL = 2  
-AUTO_REPORT_INTERVAL = 1 * 60 * 60  
+CHECK_INTERVAL = get_config("CHECK_INTERVAL", 2)
+AUTO_REPORT_INTERVAL = get_config("AUTO_REPORT_INTERVAL", 1 * 60 * 60)
 
 start_time = time.time()
 last_update_id = None
@@ -248,7 +269,7 @@ def create_status_message(local_height, tps, gas_sec, base_fee, cpu, ram, disk_s
     gas_formatted = f"{gas_sec / 1_000_000:.1f}M" if gas_sec > 0 else "0"
 
     msg = (
-        f"🛡️ *{VALIDATOR_MONIKER} | MONAD WATCHDOG*\n"
+        f"🛡️ *{VALIDATOR_MONIKER} | MONAD SENTINEL*\n"
         f"📅 `{now}`\n"
         "━━━━━━━━━━━━━━━━━━━━━\n"
         "**⛓️ Blockchain & Node**\n"
@@ -285,6 +306,48 @@ def monitor_logs():
                 print(f"✅ [INFO] Validator recovered (Vote sent). Resetting timeout counter.")
             missed_block_counter = 0
 
+STATUS_COMMANDS = {"/status", "/server", "/health", "/state", "status", "server", "health", "статус", "состояние", "сервер"}
+HELP_COMMANDS = {"/start", "/help"}
+
+
+def is_authorized_chat(chat_id):
+    return str(chat_id) in TELEGRAM_ALLOWED_CHAT_IDS
+
+
+def parse_telegram_command(text):
+    clean_text = text.strip()
+    if not clean_text:
+        return None
+
+    first_token = clean_text.split(maxsplit=1)[0].lower()
+    first_token = first_token.split("@", 1)[0]
+
+    if first_token in STATUS_COMMANDS:
+        return "/status"
+    if first_token in HELP_COMMANDS:
+        return "/help"
+    return None
+
+
+def build_live_status_message():
+    local_height, tps, gas_sec, base_fee = get_eth_block_details()
+    cpu, ram, _disk_percent, disk_str, disk_io_str = get_system_health()
+    monad_details = get_monad_status_details()
+    val_data = get_validator_api_details()
+
+    return create_status_message(
+        local_height,
+        tps,
+        gas_sec,
+        base_fee,
+        cpu,
+        ram,
+        disk_str,
+        disk_io_str,
+        monad_details,
+        val_data
+    )
+
 def check_updates():
     global last_update_id
     params = {"timeout": 0}
@@ -303,25 +366,21 @@ def check_updates():
                 text = result["message"]["text"]
                 chat_id = result["message"]["chat"]["id"]
                 
-                if str(chat_id) == str(TELEGRAM_CHAT_ID):
-                    if text == "/start":
+                command = parse_telegram_command(text)
+
+                if is_authorized_chat(chat_id):
+                    if command == "/help":
                         send_message(chat_id, "👋 Hello! Type */status* for detailed metrics.")
-                    elif text == "/status":
+                    elif command == "/status":
                         send_message(chat_id, "🔄 Fetching dashboard...")
-                        local_height, tps, gas_sec, base_fee = get_eth_block_details()
-                        cpu, ram, disk_percent, disk_str, disk_io_str = get_system_health()
-                        monad_details = get_monad_status_details()
-                        val_data = get_validator_api_details()
-                        
-                        msg = create_status_message(local_height, tps, gas_sec, base_fee, cpu, ram, disk_str, disk_io_str, monad_details, val_data)
-                        send_message(chat_id, msg)
+                        send_message(chat_id, build_live_status_message())
     except Exception:
         pass
 
 def main():
     global missed_block_counter, initial_rewards
     
-    print("🚀 [INFO] Monad Ultimate Validator Watchdog started...")
+    print("🚀 [INFO] Monad Sentinel started...")
     init_data = get_validator_api_details()
     if init_data and init_data.get('rewards'):
         initial_rewards = init_data["rewards"]

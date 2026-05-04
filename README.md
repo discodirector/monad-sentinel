@@ -1,11 +1,13 @@
-# 🛡️ Monad Node Watchdog
+# 🛡️ Monad Sentinel
 
 A lightweight, self-hosted, all-in-one monitoring tool for Monad Node Operators.
 
-![Monad Watchdog Status](https://raw.githubusercontent.com/bozdemir52/monad-node-watchdog/main/status.jpg)
+![Monad Sentinel Status](https://raw.githubusercontent.com/bozdemir52/monad-node-watchdog/main/status.jpg)
+
+> Monad Sentinel is based on the original [monad-node-watchdog](https://github.com/bozdemir52/monad-node-watchdog) repository by bozdemir52. This fork keeps the original monitoring foundation and extends it with cleaner configuration and Telegram on-demand status commands.
 
 📖 **Overview**
-As a node operator, relying solely on third-party explorers for monitoring is risky. **Monad Node Watchdog** is a Python script designed to run locally alongside your node. It communicates directly with the RPC endpoint, monitors system logs, checks hardware resources, and sends instant **Telegram Alerts** if critical issues are detected.
+As a node operator, relying solely on third-party explorers for monitoring is risky. **Monad Sentinel** is a Python script designed to run locally alongside your node. It communicates directly with the RPC endpoint, monitors system logs, checks hardware resources, and sends instant **Telegram Alerts** if critical issues are detected.
 
 ## ✨ Features
 
@@ -21,7 +23,7 @@ As a node operator, relying solely on third-party explorers for monitoring is ri
 
 ## 🚀 Roadmap & Future Plans
 
-Monad Watchdog is actively evolving! Here are the upcoming features we plan to integrate to make node monitoring even more seamless and proactive:
+Monad Sentinel is actively evolving! Here are the upcoming features we plan to integrate to make node monitoring even more seamless and proactive:
 
 - [ ] **🔔 Official "Color-Coded" Alerts Integration**
   - Listening to Monad Foundation's official webhooks/APIs.
@@ -47,8 +49,8 @@ Monad Watchdog is actively evolving! Here are the upcoming features we plan to i
 ### 1. Clone the Repository
 Download the script to your server:
 ```bash
-git clone https://github.com/bozdemir52/monad-node-watchdog.git
-cd monad-node-watchdog
+git clone https://github.com/discodirector/monad-sentinel.git
+cd monad-sentinel
 ```
 2. Install Requirements
 Install the necessary Python libraries (requests for API calls, psutil for hardware monitoring):
@@ -57,10 +59,10 @@ Install the necessary Python libraries (requests for API calls, psutil for hardw
 pip3 install requests psutil
 ```
 3. Configuration
-Rename the example config file and enter your details (or edit directly inside monitor.py depending on your setup):
+Copy the example config file and enter your details:
 
 ```Bash
-mv config.py.example config.py
+cp config.py.example config.py
 nano config.py
 ```
 Settings to edit:
@@ -69,11 +71,23 @@ TELEGRAM_BOT_TOKEN: Get this from @BotFather.
 
 TELEGRAM_CHAT_ID: Get this from @userinfobot.
 
+TELEGRAM_ALLOWED_CHAT_IDS: Optional list of chats that can request live status from the bot.
+
 NODE_RPC_URL: Usually http://localhost:8080
 
 VALIDATOR_MONIKER: Your node's name for the dashboard.
 
 ALERT_CPU_THRESHOLD, ALERT_RAM_THRESHOLD, ALERT_DISK_THRESHOLD: Customize your hardware alert limits (default is 90%).
+
+On-demand status commands:
+
+```Bash
+/status
+/server
+/health
+```
+
+In Telegram groups, you can also use the bot mention form, for example `/status@YourBotName`.
 
 🛠️ Running in Background (Persistent)
 To keep the bot running even after you disconnect from the server, use screen.
@@ -81,14 +95,14 @@ To keep the bot running even after you disconnect from the server, use screen.
 Create a New Session:
 
 ```Bash
-screen -S watchdog
+screen -S sentinel
 ```
 Start the Script:
 
 ```Bash
 python3 monitor.py
 ```
-(You should see: "🚀 [INFO] Monad Ultimate Validator Watchdog started...")
+(You should see: "🚀 [INFO] Monad Sentinel started...")
 
 Detach (Leave it running):
 To exit the screen without stopping the bot:
@@ -100,17 +114,17 @@ View Logs (Re-attach):
 To check if the bot is still running or to see logs:
 
 ```Bash
-screen -r watchdog
+screen -r sentinel
 ```
 Stop the Bot:
 
-Re-attach to the screen: screen -r watchdog
+Re-attach to the screen: screen -r sentinel
 
 ## 🛡️ Optional: Heartbeat Server (Dead-Man's Switch)
 
 Relying on a local script is great, but what if your entire node server crashes or loses internet connection? Who alerts you then? 
 
-To solve this DevOps paradox, `monad-node-watchdog` includes a secondary **Heartbeat Server** architecture. By running `heartbeat_server.py` on a separate, cheap VPS (or any other server), it will constantly listen for "I am alive" pings from your main node. If the main node goes offline for more than 3 minutes, the Heartbeat Server will trigger a critical alert!
+To solve this DevOps paradox, Monad Sentinel includes a secondary **Heartbeat Server** architecture. By running `heartbeat_server.py` on a separate, cheap VPS (or any other server), it will constantly listen for "I am alive" pings from your main node. If the main node goes offline for more than 3 minutes, the Heartbeat Server will trigger a critical alert!
 
 ### How to setup the Heartbeat Server:
 
@@ -118,16 +132,17 @@ To solve this DevOps paradox, `monad-node-watchdog` includes a secondary **Heart
 Create the heartbeat file and install the required web framework (Flask):
 ```bash
 # Download the heartbeat script
-wget https://raw.githubusercontent.com/bozdemir52/monad-node-watchdog/main/heartbeat_server.py
+wget https://raw.githubusercontent.com/discodirector/monad-sentinel/main/heartbeat_server.py
 
 # Install dependencies
 pip3 install flask requests
 ```
 2. Configure the Heartbeat Server:
-Edit the heartbeat_server.py file and add your Telegram/Discord credentials so it knows where to send the critical alert:
+Copy `config.py.example` to `config.py` and add your Telegram/Discord credentials so it knows where to send the critical alert:
 
 ```Bash
-nano heartbeat_server.py
+cp config.py.example config.py
+nano config.py
 ```
 (Make sure to open port 5000 on your secondary server's firewall).
 
@@ -140,7 +155,7 @@ python3 heartbeat_server.py
 (Press Ctrl + A then D to detach and leave it running).
 
 4. Link your Main Node to the Heartbeat Server:
-Go back to your Main Node Server, open monitor.py, and enter the IP address of your secondary server:
+Go back to your Main Node Server, open config.py, and enter the IP address of your secondary server:
 
 WATCHDOG_SERVER_IP = "http://<YOUR_SECONDARY_SERVER_IP>:5000"
 

@@ -3,27 +3,46 @@ import threading
 import requests
 from flask import Flask
 
+try:
+    import config
+except ImportError:
+    config = None
+
+
+def get_config(name, default):
+    return getattr(config, name, default)
+
+
 app = Flask(__name__)
 
 # --- CONFIGURATION ---
-DISCORD_WEBHOOK = "YOUR_DISCORD_WEBHOOK_URL_HERE"
-TELEGRAM_BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
-TELEGRAM_CHAT_ID = "YOUR_CHAT_ID_HERE"
-TIMEOUT_LIMIT = 180  # Time in seconds (e.g., 180 seconds = 3 minutes)
+DISCORD_WEBHOOK = get_config("DISCORD_WEBHOOK", get_config("DISCORD_WEBHOOK_URL", ""))
+TELEGRAM_BOT_TOKEN = get_config("TELEGRAM_BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
+TELEGRAM_CHAT_ID = get_config("TELEGRAM_CHAT_ID", "YOUR_CHAT_ID_HERE")
+TIMEOUT_LIMIT = get_config("HEARTBEAT_TIMEOUT_LIMIT", 180)  # Time in seconds (e.g., 180 seconds = 3 minutes)
 
 last_ping_time = time.time()
 alert_sent = False
+
+def send_discord_message(msg):
+    if DISCORD_WEBHOOK:
+        requests.post(DISCORD_WEBHOOK, json={"content": msg}, timeout=5)
+
+
+def send_telegram_message(msg):
+    t_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    requests.post(t_url, json={"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "Markdown"}, timeout=5)
+
 
 def send_alert():
     """Sends a critical alert if the main node stops sending signals"""
     msg = "🚨 **CRITICAL ALERT: Node Server is Down or Disconnected!** 🚨\n(No heartbeat received for the last 3 minutes!)"
     
     # Send to Discord
-    requests.post(DISCORD_WEBHOOK, json={"content": msg})
+    send_discord_message(msg)
     
     # Send to Telegram
-    t_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-    requests.post(t_url, json={"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "Markdown"})
+    send_telegram_message(msg)
 
 @app.route('/ping', methods=['GET'])
 def ping():
@@ -34,10 +53,9 @@ def ping():
     if alert_sent:
         # Notify if the server comes back online after an outage
         recovery_msg = "✅ **INFO: Node Server has reconnected and is sending signals again!**"
-        requests.post(DISCORD_WEBHOOK, json={"content": recovery_msg})
+        send_discord_message(recovery_msg)
         
-        t_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-        requests.post(t_url, json={"chat_id": TELEGRAM_CHAT_ID, "text": recovery_msg, "parse_mode": "Markdown"})
+        send_telegram_message(recovery_msg)
         
         alert_sent = False
         

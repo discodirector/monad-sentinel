@@ -1,9 +1,40 @@
-TELEGRAM_BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
-TELEGRAM_CHAT_ID = "YOUR_CHAT_ID_HERE"
-NODE_RPC_URL = "http://localhost:8080"
+# Copy this file to config.py and fill in your real values.
 
-# --- VALIDATOR AND HARDWARE SETTINGS ---
-VALIDATOR_MONIKER = "VAL_MONIKER_HERE"  # Enter your own Validator moniker
-ALERT_CPU_THRESHOLD = 90  # Alert if CPU usage exceeds 90%
-ALERT_DISK_THRESHOLD = 90 # Alert if Disk usage exceeds 90%
-ALERT_RAM_THRESHOLD = 90  # Alert if RAM usage exceeds 90%
+# --- TELEGRAM ---
+TELEGRAM_BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
+
+# Main chat used for alerts and automatic reports.
+# For a group, use the negative chat id (for example: -1001234567890).
+TELEGRAM_CHAT_ID = "YOUR_CHAT_ID_HERE"
+
+# Chats allowed to request live status from the bot.
+# Leave as [TELEGRAM_CHAT_ID] if you only want one authorized chat.
+TELEGRAM_ALLOWED_CHAT_IDS = [TELEGRAM_CHAT_ID]
+
+# Optional. Used by heartbeat_server.py if you enable Discord alerts there.
+DISCORD_WEBHOOK = ""
+DISCORD_WEBHOOK_URL = ""
+
+# --- NODE ---
+NODE_RPC_URL = "http://localhost:8080"
+VALIDATOR_MONIKER = "VAL_MONIKER_HERE"
+VALIDATOR_ADDRESS = "YOUR_SECP_ADDRESS"
+HUGINN_BASE_URL = "https://validator-api-testnet.huginn.tech/monad-api"
+
+# Optional external heartbeat server, for example: "http://1.2.3.4:5000"
+WATCHDOG_SERVER_IP = ""
+
+# --- ALERT THRESHOLDS ---
+ALERT_CPU_THRESHOLD = 80
+ALERT_DISK_THRESHOLD = 90
+ALERT_RAM_THRESHOLD = 80
+ALERT_TIMEOUT_THRESHOLD = 5
+ALERT_TPS_THRESHOLD = 4500
+ALERT_GAS_SEC_THRESHOLD = 300_000_000
+ALERT_BASE_FEE_THRESHOLD = 150
+STAKE_THRESHOLD = 11_000_000
+
+# --- TIMING ---
+CHECK_INTERVAL = 2
+AUTO_REPORT_INTERVAL = 1 * 60 * 60
+HEARTBEAT_TIMEOUT_LIMIT = 180
